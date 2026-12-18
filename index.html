@@ -15049,12 +15049,18 @@ window.Kab = window.Kab || {};
     const stored = state.fares.find((f) => f.from === from && f.to === to) ||
       state.fares.find((f) => f.bothWays && f.from === to && f.to === from);
     if (stored) return stored;
-    /* Any other Kozhikode place, to or from Main Gate, gets an estimate by distance. */
-    const other = from === 'main-gate' ? to : to === 'main-gate' ? from : null;
-    const place = other && K.places.get(other);
+    /* City fares are set from Main Gate. Any other campus stop (D-Landing, Phase V...) pays the same. */
+    const onCampus = (id) => (loc(state, id) || {}).cat === 'campus';
+    if (onCampus(from) === onCampus(to)) return null;
+    const gate = (id) => (onCampus(id) ? 'main-gate' : id);
+    const listed = state.fares.find((f) => f.from === gate(from) && f.to === gate(to));
+    if (listed) return Object.assign({}, listed, { from, to });
+    /* Any other Kozhikode place gets an estimate by distance, unless it sits beside a listed destination. */
+    const other = onCampus(from) ? to : from;
+    const place = K.places.get(other);
     if (!place) return null;
-    const listed = place.anchor && findFare(state, from === other ? place.anchor : from, to === other ? place.anchor : to);
-    const amount = bookable(listed) ? listed.amount : K.places.fareFor(place.km);
+    const near = place.anchor && state.fares.find((f) => f.from === (onCampus(from) ? 'main-gate' : place.anchor) && f.to === (onCampus(to) ? 'main-gate' : place.anchor));
+    const amount = bookable(near) ? near.amount : K.places.fareFor(place.km);
     return { id: 'est_' + other, from, to, amount, status: 'estimate', waiting: true };
   }
 
@@ -16444,7 +16450,7 @@ window.Kab = window.Kab || {};
     ownPick = { label, onPick };
     K.ui.sheet(() => ({
       title: 'How far is it?',
-      body: '<p class="muted small center">“' + esc(label) + '” from Main Gate, by road</p><ul class="rows">' +
+      body: '<p class="muted small center">“' + esc(label) + '” by road from campus</p><ul class="rows">' +
         K.places.DISTANCES.map(([km, text]) => '<li><button type="button" class="row" data-action="own-choose" data-km="' + km + '"><span class="row-text"><b>' + text + '</b></span>' +
           '<span class="price">' + money(K.places.fareFor(km)) + '<small class="est">est.</small></span></button></li>').join('') + '</ul>'
     }));
@@ -17087,7 +17093,7 @@ window.Kab = window.Kab || {};
           '<div class="fare-row"><span>Base fare</span><span>' + money(q.base) + '</span></div>' +
           (q.fare.waiting ? '<div class="fare-row"><span>Waiting charge</span><span>' + money(q.waiting) + '</span></div>' : '') +
           '<div class="fare-row fare-total"><span>' + (estimated ? 'Estimated fare' : 'Total fare') + '</span><span data-key="t' + q.total + '" class="pop">' + money(q.total) + '</span></div>' +
-          (far ? '<p class="muted small">Estimated from the distance: about ' + far.km + ' km from Main Gate.</p>' : '') +
+          (far ? '<p class="muted small">Estimated from the distance: about ' + far.km + ' km from campus.</p>' : '') +
           (r.passengers > 1 ? '<p class="muted small">About ' + money(K.util.split(q.total, r.passengers)) + ' each if you split it.</p>' : '') +
           '</div>' +
           (changed ? C.note('The fare for this route changed from ' + money(r.seen) + ' to <b>' + money(q.base) + '</b>. Please review before confirming.', 'warn') : '') +
